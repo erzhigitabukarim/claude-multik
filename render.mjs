@@ -2,7 +2,7 @@
 // node render.mjs --frame 2.5 мысал/2d.html -> эскиз PNG (бірнеше уақыт: 0,2.5,5)
 // --audio дауыс/a.mp3  дауыс немесе музыка қосады;  --from 2 --to 4 тек бір бөлігі
 import {chromium} from 'playwright';import {findBrowser} from './browser.mjs';import {spawn} from 'child_process';import {once} from 'events';
-import http from 'http';import fs from 'fs';import path from 'path';import os from 'os';import ff from 'ffmpeg-static';
+import http from 'http';import fs from 'fs';import path from 'path';import os from 'os';import ffi from '@ffmpeg-installer/ffmpeg';const ff=ffi.path;
 const a=process.argv.slice(2),opt={};let file;
 for(let i=0;i<a.length;i++){if(a[i].startsWith('--'))opt[a[i].slice(2)]=a[++i];else file=a[i];}
 if(!file||!fs.existsSync(file)){console.error('Файл табылмады: '+file);process.exit(1);}

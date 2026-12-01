@@ -3,7 +3,7 @@
 
 ## Сессия басы
 1. `менің ережелерім.md` болса, алдымен оқы.
-2. `node browser.mjs check` не `npm` модульдері жоқ болса: `bash setup.sh`.
+2. Node не модульдер жоқ болса, сұрамай орнат: Mac/облако `bash setup.sh`, Windows `powershell -ExecutionPolicy Bypass -File setup.ps1`. Сосын әр командада Node жолы: Mac/Linux `export PATH="$HOME/.multik/node/bin:$PATH"`, Windows `$env:Path="$HOME\.multik\node;$env:Path"`.
 3. Облакода (телефон): `git pull`.
 
 ## Нәтижені телефонға беру (облако сессиясы)
