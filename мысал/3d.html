@@ -1,0 +1,17 @@
+<!doctype html><html lang="kk"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="../lib/base.css">
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.min.js"}}</script><body>
+<script type="module">
+import * as THREE from 'three';import {start,prog,lerp,rnd,subtitle,W,H} from '../lib/mult.js';
+const R=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});R.setPixelRatio(1);R.setSize(W,H,false);R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;document.body.append(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color('#BFE0FA');S.fog=new THREE.Fog('#BFE0FA',60,170);const C=new THREE.PerspectiveCamera(42,W/H,.5,300);
+S.add(new THREE.HemisphereLight('#ffffff','#5E7F9C',1.5));const L=new THREE.DirectionalLight('#fff3dd',2.4);L.position.set(30,50,20);L.castShadow=true;L.shadow.mapSize.set(2048,2048);Object.assign(L.shadow.camera,{left:-45,right:45,top:45,bottom:-45,far:140});L.shadow.bias=-.0006;S.add(L);
+const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.75});const box=(w,h,d,c,x,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,h/2,z);m.castShadow=m.receiveShadow=true;S.add(m);return m;};
+const g=new THREE.Mesh(new THREE.CircleGeometry(170,64),mat('#8FB58A'));g.rotation.x=-Math.PI/2;g.receiveShadow=true;S.add(g);box(7,.15,160,'#465563',0,0);box(160,.12,7,'#465563',0,18);
+const B=[];let n=0;for(let x=-36;x<=36;x+=9)for(let z=-36;z<=36;z+=9){n++;if(Math.abs(x)<7||Math.abs(z-18)<7||Math.hypot(x,z)<14)continue;const h=4+rnd(n)*11,m=box(5.4,h,5.4,['#ffffff','#DCE8F3','#7CC0F5','#B9CCDD'][n%4],x,z);B.push([m,h,Math.hypot(x,z)]);}
+const T=new THREE.Group();S.add(T);const add=(geo,c,y)=>{const m=new THREE.Mesh(geo,mat(c));m.position.y=y;m.castShadow=true;T.add(m);};add(new THREE.CylinderGeometry(2,4,20,48),'#ffffff',10);for(let i=0;i<12;i++){const a=i/12*Math.PI*2,m=new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,9,8),mat('#fff'));m.position.set(Math.cos(a)*3.4,23,Math.sin(a)*3.4);m.rotation.set(Math.sin(a)*.35,0,-Math.cos(a)*.35);T.add(m);}add(new THREE.SphereGeometry(3.8,48,32),'#7CC0F5',26);
+const cars=[0,1,2,3].map(i=>box(1.6,1,3.2,i%2?'#fff':'#7CC0F5',i%2?1.7:-1.7,0));
+const sub=subtitle([[.5,2.8,'Бұл қаланы'],[3,6.5,'Claude кодпен салды']]);
+start({dur:8,draw(t){for(const [m,h,d] of B){const k=Math.max(.01,prog(t,.2+d*.035,1));m.scale.y=k;m.position.y=h*k/2;}
+ const k=Math.max(.01,prog(t,.1,1.6));T.scale.set(1,k,1);cars.forEach((c,i)=>{const s=((t*9+i*37)%140)-70;c.position.set(i%2?1.7:-1.7,.7,i%2?s:-s);});
+ const a=lerp(.5,2.1,prog(t,-1,10)),r=lerp(62,46,prog(t,0,8));C.position.set(Math.sin(a)*r,lerp(40,25,prog(t,0,8)),Math.cos(a)*r);C.lookAt(0,13,0);R.render(S,C);sub(t);}});
+</script>

@@ -1,0 +1,5 @@
+@font-face{font-family:M;font-weight:700;src:url(Montserrat-Bold.woff2)}
+@font-face{font-family:M;font-weight:900;src:url(Montserrat-Black.woff2)}
+*{margin:0;box-sizing:border-box}html{background:#000;overflow:hidden}
+body{position:relative;width:1080px;height:1920px;overflow:hidden;transform-origin:0 0;background:#0A0D14;font-family:M}
+canvas,svg{position:absolute;inset:0;width:1080px;height:1920px;display:block}
