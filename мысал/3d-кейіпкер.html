@@ -1,0 +1,477 @@
+<!doctype html><html lang="kk"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="../lib/base.css">
+<style>#fade{position:absolute;inset:0;background:#f1e6f2;z-index:3}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.min.js"}}</script><body><div id="fade"></div>
+<script type="module">
+import * as THREE from 'three';import {start,W,H} from '../lib/mult.js';
+
+const DUR = 10;
+const fadeEl = document.getElementById('fade');
+const renderer = new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(1);renderer.setSize(W,H,false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.insertBefore(renderer.domElement, fadeEl);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 9/16, 0.1, 100);
+
+/* ---------- random with a fixed seed: the same film every time ---------- */
+let seed = 7;
+const rnd = (a=0,b=1) => { seed = (seed*16807) % 2147483647; return a + (b-a)*(seed/2147483647); };
+
+/* ---------- sky ---------- */
+function canvasTex(w,h,draw){
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+scene.background = canvasTex(540,960,(g,w,h)=>{
+  const gr = g.createLinearGradient(0,0,0,h);
+  [[0,'#34386f'],[.18,'#73589a'],[.3,'#e48a95'],[.38,'#ffc08a'],[.43,'#ffd9a6'],[.5,'#d9a0a8'],[1,'#c7a0bd']]
+    .forEach(s=>gr.addColorStop(s[0],s[1]));
+  g.fillStyle = gr; g.fillRect(0,0,w,h);
+  const sun = g.createRadialGradient(w*.76,h*.34,0,w*.76,h*.34,w*.38);
+  sun.addColorStop(0,'rgba(255,250,220,1)');
+  sun.addColorStop(.14,'rgba(255,226,160,.95)');
+  sun.addColorStop(.18,'rgba(255,190,130,.45)');
+  sun.addColorStop(1,'rgba(255,170,120,0)');
+  g.fillStyle = sun; g.fillRect(0,0,w,h);
+});
+scene.fog = new THREE.Fog(0xd9a0a8, 10, 32);
+
+/* ---------- light ---------- */
+scene.add(new THREE.HemisphereLight(0xdcd4ff, 0x8a86b8, 1.9));
+const sun = new THREE.DirectionalLight(0xffd2a6, 1.9);
+sun.position.set(3.5,6,6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera, {left:-5,right:5,top:6,bottom:-4,near:1,far:20});
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.03;
+sun.shadow.radius = 4;
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0xff8a50, 1.7);
+rim.position.set(4,3,-4);
+scene.add(rim);
+
+/* ---------- materials and helpers ---------- */
+const mat = (c, o={}) => new THREE.MeshStandardMaterial(Object.assign({color:c, roughness:.85}, o));
+const M = {
+  orange: mat(0xf0701f), cream: mat(0xfff0dc), dark: mat(0x4a2418),
+  black: mat(0x1d0f14,{roughness:.25}), white: mat(0xffffff,{roughness:.3}),
+  pink: mat(0xffa3a0), blush: mat(0xff6f7d,{transparent:true,opacity:.55}),
+  blue: mat(0x2467d6), blue2: mat(0x58a6f2), mouth: mat(0x6b1e2c),
+  snow: mat(0xf6f4ff,{roughness:.95}), needle: mat(0x1f5a4c), needle2: mat(0x2b6b57),
+  wood: mat(0x5a3b32),
+  shine: new THREE.MeshBasicMaterial({color:0xffffff})
+};
+const sphereGeo = new THREE.SphereGeometry(1,32,24);
+const lowGeo = new THREE.SphereGeometry(1,12,9);
+
+function mesh(geo, m, parent, x=0,y=0,z=0, shadow=true){
+  const o = new THREE.Mesh(geo, m);
+  o.position.set(x,y,z);
+  o.castShadow = shadow; o.receiveShadow = shadow;
+  parent.add(o);
+  return o;
+}
+function ball(parent, m, rx,ry,rz, x,y,z, shadow=true, geo=sphereGeo){
+  const o = mesh(geo, m, parent, x,y,z, shadow);
+  o.scale.set(rx,ry,rz);
+  return o;
+}
+const group = (parent, x=0,y=0,z=0) => { const g = new THREE.Group(); g.position.set(x,y,z); parent.add(g); return g; };
+
+/* ---------- ground and forest ---------- */
+const groundGeo = new THREE.PlaneGeometry(90,90,120,120);
+{
+  const p = groundGeo.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x = p.getX(i), y = p.getY(i);
+    const far = Math.min(1, Math.hypot(x,y)/5);
+    p.setZ(i, (Math.sin(x*.9)*Math.cos(y*.7)*.22 + Math.sin(x*.37+y*.53)*.25)*far);
+  }
+  groundGeo.computeVertexNormals();
+}
+const ground = mesh(groundGeo, M.snow, scene);
+ground.rotation.x = -Math.PI/2;
+ground.castShadow = false;
+
+function fir(x,z,h,shadow){
+  const g = group(scene,x,0,z);
+  mesh(new THREE.CylinderGeometry(h*.035,h*.06,h*.3,8), M.wood, g, 0,h*.15,0, shadow);
+  for(let i=0;i<5;i++){
+    const r = h*(.27 - i*.038), ch = h*.27, y = h*(.26 + i*.155);
+    mesh(new THREE.ConeGeometry(r,ch,14), i%2?M.needle:M.needle2, g, 0,y,0, shadow);
+    mesh(new THREE.ConeGeometry(r*.6,ch*.52,14), M.snow, g, 0,y+ch*.27,0, shadow);
+  }
+  return g;
+}
+fir(-1.95,-1.1,5.6,true);
+fir(2.15,-3.2,3.8,false);
+for(let i=0;i<70;i++){
+  const z = rnd(-24,-6);
+  let x = rnd(-9,9);
+  if(Math.abs(x)<1.4 && z>-12) x += x<0 ? -1.8 : 1.8;
+  fir(x, z, rnd(2,4.4), false);
+}
+for(let i=0;i<22;i++){
+  const side = i%2 ? 1 : -1;
+  ball(scene, M.snow, rnd(.3,.9), rnd(.12,.3), rnd(.3,.7), side*rnd(1.5,4), 0, rnd(-5,1), false);
+}
+
+/* ---------- the branch above the hero ---------- */
+const branch = group(scene,-1.75,3.5,-.45);
+const branchLoad = group(branch);
+{
+  const end = new THREE.Vector3(2.05,-.2,.55);
+  const stick = mesh(new THREE.CylinderGeometry(.035,.09,end.length(),8), M.wood, branch);
+  stick.position.copy(end).multiplyScalar(.5);
+  stick.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), end.clone().normalize());
+  for(let i=1;i<=11;i++){
+    const u = i/11, p = end.clone().multiplyScalar(u);
+    for(const s of [-1,1]){
+      const c = mesh(new THREE.ConeGeometry(.14,.48-u*.14,8), i%2?M.needle:M.needle2, branch, p.x+.05, p.y-.1, p.z+s*.12);
+      c.rotation.set(Math.PI - s*.55, 0, .45);
+      c.scale.x = 1.4;
+    }
+    ball(branch, M.snow, .13,.05,.15, p.x, p.y+.04, p.z, true, lowGeo);
+  }
+  for(let i=0;i<9;i++){
+    const u = .42 + i*.072;
+    const r = .22 + Math.sin(i*1.7)*.04;
+    ball(branchLoad, M.snow, r*1.15, r*.8, r, end.x*u, end.y*u+.15, end.z*u + Math.sin(i*2.3)*.06);
+  }
+}
+
+/* ---------- the fox cub ---------- */
+const fox = group(scene);
+const body = group(fox);
+ball(body, M.orange, .55,.62,.5, 0,.62,0);
+ball(body, M.cream, .36,.46,.2, 0,.62,.34);
+for(const s of [-1,1]){
+  ball(fox, M.orange, .27,.3,.36, s*.43,.3,.02);
+  ball(fox, M.dark, .18,.1,.26, s*.52,.09,.34);
+  const leg = mesh(new THREE.CylinderGeometry(.12,.11,.4,16), M.orange, fox, s*.21,.33,.45);
+  leg.rotation.x = -.08;
+  ball(fox, M.dark, .14,.11,.19, s*.21,.11,.52);
+}
+
+// scarf
+const scarf = mesh(new THREE.TorusGeometry(.43,.14,16,40), M.blue, fox, 0,1.04,.03);
+scarf.rotation.x = Math.PI/2 + .08;
+const scarfEnd = group(fox,.23,1.02,.53);
+ball(scarfEnd, M.blue, .15,.33,.07, .02,-.27,.02).rotation.z = .12;
+ball(scarfEnd, M.blue2, .152,.04,.078, .03,-.38,.02).rotation.z = .12;
+for(let i=-2;i<=2;i++) ball(scarfEnd, M.blue2, .018,.07,.018, .055+i*.045,-.6,.02, true, lowGeo);
+ball(fox, M.blue, .14,.12,.1, .23,1.03,.52);
+
+// tail
+const tail = group(fox);
+const tailParts = [];
+for(let i=0;i<26;i++){
+  const u = i/25;
+  const r = .1 + Math.sin(Math.min(1,u*1.08)*Math.PI*.9)*.23 - (u>.88 ? (u-.88)*.6 : 0);
+  const m = ball(tail, u>.74?M.cream:M.orange, r,r,r, 0,0,0);
+  tailParts.push({m,u});
+}
+
+// head
+const neck = group(fox,0,1.1,0);
+const head = group(neck,0,.5,0);
+ball(head, M.orange, .78,.69,.69, 0,0,0);
+ball(head, M.cream, .36,.22,.36, 0,-.23,.58);
+for(const s of [-1,1]){
+  ball(head, M.cream, .3,.21,.23, s*.39,-.26,.35);
+  const t1 = mesh(new THREE.ConeGeometry(.15,.36,12), M.cream, head, s*.68,-.27,.2);
+  t1.rotation.z = -s*1.9;
+  const t2 = mesh(new THREE.ConeGeometry(.13,.3,12), M.orange, head, s*.74,-.08,.08);
+  t2.rotation.z = -s*1.6;
+  ball(head, M.blush, .1,.055,.04, s*.53,-.14,.5, false);
+}
+const nose = ball(head, M.black, .105,.08,.085, 0,-.13,.95);
+ball(head, M.shine, .022,.014,.01, -.035,-.1,1.033, false, lowGeo);
+
+const smile = mesh(new THREE.TorusGeometry(.085,.016,8,24,Math.PI), M.dark, head, 0,-.27,.93, false);
+smile.rotation.z = Math.PI;
+const mouth = ball(head, M.mouth, .1,.08,.07, 0,-.35,.86, false);
+const tongue = ball(head, M.pink, .055,.025,.02, 0,-.39,.925, false, lowGeo);
+
+const eyes = [-1,1].map(s=>{
+  const g = group(head, s*.29,.11,.57);
+  const open = group(g);
+  ball(open, M.white, .18,.21,.11, 0,0,0, false);
+  const pupil = group(open);
+  ball(pupil, M.black, .128,.145,.042, 0,0,0, false);
+  ball(pupil, M.shine, .042,.046,.016, .042,.052,.043, false, lowGeo);
+  ball(pupil, M.shine, .019,.019,.01, -.042,-.048,.043, false, lowGeo);
+  const closed = mesh(new THREE.TorusGeometry(.13,.028,8,24,Math.PI), M.dark, g, 0,-.04,.125, false);
+  const brow = ball(head, M.cream, .09,.035,.04, s*.31,.39,.53, false);
+  brow.rotation.z = -s*.2;
+  return {s,g,open,pupil,closed,brow};
+});
+
+const ears = [-1,1].map(s=>{
+  const g = group(head, s*.45,.45,0);
+  const outer = mesh(new THREE.ConeGeometry(.28,.64,24), M.orange, g, 0,.3,0);
+  outer.scale.z = .6;
+  const inner = mesh(new THREE.ConeGeometry(.17,.42,20), M.pink, g, 0,.25,.11);
+  inner.scale.z = .5;
+  const tip = mesh(new THREE.ConeGeometry(.1,.22,24), M.dark, g, 0,.515,0);
+  tip.scale.z = .66;
+  return {s,g};
+});
+
+const headSnow = group(head,0,.66,.06);
+ball(headSnow, M.snow, .38,.15,.36, 0,0,0);
+ball(headSnow, M.snow, .2,.14,.2, .07,.08,.05);
+ball(headSnow, M.snow, .14,.09,.14, -.2,-.02,.2);
+
+/* ---------- snowdrift that buries him ---------- */
+function lumpy(){
+  const g = new THREE.SphereGeometry(1,48,32);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i);
+    const k = 1 + .045*Math.sin(v.x*9+v.y*4)*Math.sin(v.z*8) + .025*Math.sin(v.y*13+v.z*5);
+    v.multiplyScalar(k); p.setXYZ(i,v.x,v.y,v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const moundGeo = lumpy();
+const mound = mesh(moundGeo, M.snow, scene, 0,0,.1);
+const sideLumps = [[-.85,0,.25,.55,.6],[.85,0,.2,.6,.55],[.4,0,.85,.55,.4],[-.45,0,.9,.5,.35]].map(a=>{
+  const m = mesh(moundGeo, M.snow, scene, a[0],a[1],a[2]);
+  return {m, r:a[3], h:a[4]};
+});
+
+/* ---------- snow from the branch, sneeze puff, pop-out spray ---------- */
+const falling = [];
+for(let i=0;i<90;i++){
+  const r = i<14 ? rnd(.2,.34) : rnd(.05,.16);
+  const m = ball(scene, M.snow, r,r,r, 0,0,0, i<30, lowGeo);
+  falling.push({m, r, x:rnd(-.75,.65), y:rnd(2.95,3.35), z:rnd(-.15,.85), d: i<14 ? rnd(0,.15) : rnd(0,.55)});
+}
+function makeBurst(n, t0, life, origin, vel, size, grav){
+  const list = [];
+  for(let i=0;i<n;i++){
+    const r = rnd(size[0],size[1]);
+    const m = ball(scene, M.snow, r,r,r, 0,0,0, false, lowGeo);
+    list.push({m, r, o:origin(), v:vel()});
+  }
+  return t => {
+    const a = t - t0;
+    for(const p of list){
+      p.m.visible = a>0 && a<life;
+      if(!p.m.visible) continue;
+      p.m.position.set(p.o[0]+p.v[0]*a, p.o[1]+p.v[1]*a - grav*a*a/2, p.o[2]+p.v[2]*a);
+      p.m.scale.setScalar(p.r*(1-a/life*.8));
+    }
+  };
+}
+const sneezePuff = makeBurst(34, 5.85, .65, ()=>[0,1.36,1.15],
+  ()=>[rnd(-1.3,1.3), rnd(-.9,.6), rnd(.6,2)], [.018,.06], 1.5);
+const impactPuff = makeBurst(50, 7.22, .8, ()=>[rnd(-.8,.8), rnd(.9,2.1), rnd(.2,.9)],
+  ()=>[rnd(-2,2), rnd(0,2), rnd(-.3,1.2)], [.03,.1], 6);
+const popPuff = makeBurst(45, 8.33, .8, ()=>[rnd(-.6,.6), rnd(1.6,2.4), rnd(.2,.8)],
+  ()=>[rnd(-2.2,2.2), rnd(1,3.4), rnd(-.3,1)], [.03,.1], 9);
+
+/* ---------- soft dot for falling snow and glow ---------- */
+const dot = canvasTex(64,64,(g)=>{
+  const gr = g.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(255,255,255,1)');
+  gr.addColorStop(.45,'rgba(255,255,255,.85)');
+  gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0,0,64,64);
+});
+const snowLayers = [[500,.055,.95],[260,.1,.7]].map(([n,size,op])=>{
+  const base = [];
+  for(let i=0;i<n;i++) base.push([rnd(-7,7), rnd(0,7), rnd(-10,3.2), rnd(.3,.75), rnd(0,6.28)]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n*3),3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({map:dot, size, transparent:true, opacity:op, depthWrite:false}));
+  pts.frustumCulled = false;
+  scene.add(pts);
+  return {base, g};
+});
+
+/* ---------- the special snowflake ---------- */
+const flake = group(scene);
+{
+  const fm = new THREE.MeshBasicMaterial({color:0xe6f7ff, fog:false});
+  for(let i=0;i<6;i++){
+    const arm = group(flake);
+    arm.rotation.z = i*Math.PI/3;
+    mesh(new THREE.BoxGeometry(.022,.16,.012), fm, arm, 0,.08,0, false);
+    for(const s of [-1,1]){
+      const b = mesh(new THREE.BoxGeometry(.015,.065,.01), fm, arm, s*.022,.11,0, false);
+      b.rotation.z = -s*.85;
+    }
+  }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({map:dot, color:0x9fdcff, transparent:true, opacity:.55, depthWrite:false}));
+  glow.scale.set(.46,.46,1);
+  flake.add(glow);
+}
+
+/* ---------- animation helpers ---------- */
+const clamp = (v,a=0,b=1) => Math.max(a, Math.min(b,v));
+const lerp = (a,b,u) => a + (b-a)*u;
+const smooth = u => { u = clamp(u); return u*u*(3-2*u); };
+const ramp = (t,a,b) => smooth((t-a)/(b-a));
+function key(t, k){
+  if(t<=k[0][0]) return k[0][1];
+  for(let i=1;i<k.length;i++)
+    if(t<=k[i][0]) return lerp(k[i-1][1], k[i][1], ramp(t,k[i-1][0],k[i][0]));
+  return k[k.length-1][1];
+}
+const pulse = (t,c,w) => Math.max(0, 1-Math.abs(t-c)/w);
+
+const noseW = new THREE.Vector3(), flakeStart = new THREE.Vector3(.95,3.05,1.35), look = new THREE.Vector3();
+
+function update(t, total){
+  /* camera */
+  const k = smooth(t/DUR*.9 + .05);
+  const shake = (t>5.85 ? Math.max(0,1-(t-5.85)/.35)*.045 : 0) + (t>7.22 ? Math.max(0,1-(t-7.22)/.45)*.08 : 0);
+  camera.position.set(Math.sin(t*.35)*.12, lerp(2.3,2.05,k) + Math.sin(t*55)*shake, lerp(9,7.1,k));
+  look.set(0, 1.68 + Math.sin(t*47)*shake*.5, 0);
+  camera.lookAt(look);
+
+  /* body: breathing, crouch under snow, pop out */
+  const breath = Math.sin(total*3.6);
+  const inhale = key(t, [[4.6,0],[5.2,.5],[5.4,.4],[5.75,1],[5.9,0]]);
+  body.scale.set(1+breath*.012+inhale*.06, 1+breath*.02+inhale*.05, 1+breath*.015+inhale*.07);
+  const sneeze = key(t, [[5.75,0],[5.88,1],[6.1,.7],[6.45,0]]);
+  fox.position.y = key(t, [[7.05,0],[7.32,-.4],[8.28,-.4],[8.5,.25],[8.72,.11],[8.9,.15]]);
+  fox.position.z = sneeze*.06;
+
+  /* where the eyes look */
+  const fu = ramp(t,.9,3.0);
+  const tracking = ramp(t,.75,1.15) * (1-ramp(t,2.75,3.05));
+  const flx = lerp(flakeStart.x, 0, fu) + Math.sin(fu*Math.PI*3)*.5*(1-fu);
+  const fly = lerp(flakeStart.y, 1.55, fu);
+  const idle = Math.sin(total*1.3)*.015 * (1-ramp(t,.6,.9));
+  const up = key(t, [[6.2,0],[6.42,1],[7.05,1],[7.2,0]]);
+  const gx = clamp(flx*.09,-.065,.065)*tracking + idle + up*-.015;
+  const gy = clamp((fly-1.7)*.065,-.04,.07)*tracking + up*.072;
+  const cross = key(t, [[2.9,0],[3.2,1],[5.5,1],[5.7,0]]);
+
+  /* head */
+  const tiltBack = key(t, [[4.6,0],[5.15,-.22],[5.38,-.1],[5.75,-.42],[5.88,.42],[6.1,.3],[6.45,0]]);
+  const wink = ramp(t,8.9,9.05) * (1-ramp(t,9.68,9.82));
+  neck.rotation.x = tiltBack - gy*2.2*tracking - up*.24 + cross*.06*(1-inhale) + breath*.012;
+  neck.rotation.y = gx*3.2 + Math.sin(total*.9)*.025*(1-cross);
+  neck.rotation.z = key(t, [[3.2,0],[3.8,.09],[4.5,-.08],[4.9,0]]) + wink*.17;
+  neck.position.y = 1.1 + breath*.008 - sneeze*.07;
+
+  /* eyes: blinks, squint, wink */
+  const blink = Math.max(pulse(t,.55,.1), pulse(t,2.1,.1), pulse(t,4.15,.11), pulse(t,6.55,.09), pulse(t,8.72,.1));
+  const squint = key(t, [[4.6,1],[5.1,.55],[5.4,.75],[5.72,.25],[5.82,0],[6.18,0],[6.34,1.15],[7.1,1.15],[7.25,0],[8.4,0],[8.52,1.08]]);
+  for(const e of eyes){
+    let o = Math.min(squint, 1-blink);
+    if(e.s===1) o *= 1-wink;
+    e.open.visible = o>.16;
+    e.closed.visible = o<=.16;
+    e.open.scale.y = Math.max(.16,o);
+    const px = gx - e.s*cross*.058;
+    const py = gy - cross*.062;
+    const rx=.18, ry=.21, rz=.11;
+    const pz = rz*Math.sqrt(Math.max(.05, 1-(px/rx)**2-(py/ry)**2));
+    e.pupil.position.set(px,py,pz);
+    e.pupil.rotation.set(-py*2.6, px*2.8, 0);
+    e.brow.position.y = .39 + up*.07 + cross*.02 - sneeze*.07 + (e.s===1 ? -wink*.08 : wink*.04);
+  }
+
+  /* mouth */
+  const openM = Math.max(
+    key(t, [[4.7,0],[5.15,.7],[5.4,.3],[5.75,1.15],[5.86,1.3],[6.1,.3],[6.25,0]]),
+    key(t, [[6.3,0],[6.55,.55],[7.1,.65],[7.2,0]])
+  );
+  mouth.visible = tongue.visible = openM>.06;
+  mouth.scale.set(.1*(.6+openM*.4), .08*Math.max(.05,openM), .07);
+  tongue.visible = openM>.5;
+  smile.visible = !mouth.visible;
+  smile.scale.setScalar(1 + wink*.5);
+
+  /* ears */
+  const twitch = pulse(t,1.25,.14) + pulse(t,3.6,.14) + pulse(t,9.3,.14);
+  const dig = t>7.75 && t<8.28 ? Math.sin((t-7.75)*30) : 0;
+  for(const e of ears){
+    e.g.rotation.z = -e.s*(.36 + inhale*.35 + sneeze*.5 - up*.12) + Math.sin(total*2.1+e.s)*.035
+                     + (e.s===1 ? twitch*.3 : -twitch*.08) + dig*.14;
+    e.g.rotation.x = -inhale*.45 + sneeze*.35 + Math.sin(total*1.7+e.s*2)*.025;
+  }
+
+  /* tail and scarf */
+  tail.visible = t<7.25 || t>8.35;
+  const wag = 2.6 + ramp(t,8.6,9)*5;
+  for(const p of tailParts){
+    const u = p.u, sw = Math.sin(total*wag - u*2.2)*u*.16;
+    p.m.position.set(.25 + Math.sin(u*2.1)*1.0 + sw, .24 + Math.pow(u,1.7)*1.12 + sw*.4, -.42 + u*.22);
+  }
+  scarfEnd.rotation.z = Math.sin(total*2.4)*.05 + sneeze*.3;
+  scarfEnd.rotation.x = -sneeze*.45;
+
+  /* branch */
+  const shk = key(t, [[5.85,0],[5.98,1],[6.75,.8],[7.3,0]]);
+  const spring = t>6.85 ? Math.sin((t-6.85)*16)*Math.exp(-(t-6.85)*3)*.1 + .07*ramp(t,6.85,7.05) : 0;
+  branch.rotation.z = Math.sin(t*26)*.045*shk - ramp(t,6.2,6.75)*.07*(1-ramp(t,6.75,6.9)) + spring + Math.sin(total*1.2)*.006;
+  branchLoad.visible = t<6.78;
+
+  /* snow falling from the branch */
+  for(const p of falling){
+    const a = t - 6.7 - p.d;
+    const y = p.y - (a>0 ? 4.6*a*a : 0);
+    p.m.visible = t>6.74 && a<.8 && y>1.15;
+    p.m.position.set(p.x*(1+Math.max(0,a)*.3), a>0?y:p.y, p.z);
+  }
+
+  /* snowdrift */
+  let H = key(t, [[7.08,0],[7.34,2.95],[7.5,2.76],[7.8,2.76],[8.05,2.62],[8.28,2.8],[8.5,1.32]]);
+  const wob = dig*.035;
+  mound.visible = H>.02;
+  const grow = clamp(H/1.1);
+  mound.scale.set(1.25*grow*(1+wob), Math.max(.01,H), 1.25*grow*(1-wob));
+  for(const l of sideLumps){
+    l.m.visible = H>.02;
+    l.m.scale.set(l.r*grow, Math.max(.01, l.h*Math.min(H,1.4)), l.r*grow);
+  }
+  headSnow.visible = t>7.15;
+  headSnow.scale.setScalar(Math.max(.01, ramp(t,7.15,7.3)));
+
+  sneezePuff(t); impactPuff(t); popPuff(t);
+
+  /* special snowflake */
+  fox.updateMatrixWorld(true);
+  nose.getWorldPosition(noseW);
+  noseW.y += .1; noseW.z += .12;
+  flake.visible = t>.55 && t<6.4;
+  flake.rotation.z = (1-fu)*t*2.5;
+  if(t<5.8){
+    flake.position.lerpVectors(flakeStart, noseW, fu);
+    flake.position.x += Math.sin(fu*Math.PI*3)*.5*(1-fu);
+    flake.scale.setScalar(1 + pulse(t,3.1,.25)*.45);
+  }else{
+    const a = t-5.8;
+    flake.position.set(a*2.4, 1.7 + a*2.8 - a*a*2, 1.1 + a);
+    flake.rotation.z = a*14;
+    flake.scale.setScalar(Math.max(.01, 1-a/.6));
+  }
+
+  /* falling snow, continuous across loops */
+  for(const L of snowLayers){
+    const pos = L.g.attributes.position;
+    L.base.forEach((b,i)=>{
+      const y = ((b[1] - total*b[3]) % 7 + 7) % 7;
+      pos.setXYZ(i, b[0] + Math.sin(total*.8+b[4])*.18, y, b[2]);
+    });
+    pos.needsUpdate = true;
+  }
+
+  fadeEl.style.opacity = Math.max(1-ramp(t,0,.3), ramp(t,9.75,10)).toFixed(3);
+}
+
+start({dur:DUR,draw(t){t=Math.min(t,DUR-1e-3);update(t,t);renderer.render(scene,camera);}});
+</script>

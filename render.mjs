@@ -14,10 +14,10 @@ const b=await chromium.launch({executablePath:exe,args:['--no-sandbox','--use-an
 async function open(){const p=await b.newPage({viewport:{width:1080,height:1920}});const errs=[];p.on('pageerror',e=>errs.push(e.message));await p.goto(url);
  try{await p.waitForFunction(()=>window.MULT&&window.MULT.ready,null,{timeout:60000});}catch(e){console.error('Сахнада қате:',errs.join(' | ')||'MULT.ready жоқ');process.exit(1);}
  await p.evaluate(()=>document.fonts.ready);await p.screenshot();return p;}
-const shot=async(p,t,o)=>{await p.evaluate(t=>new Promise(r=>{window.MULT.draw(t);requestAnimationFrame(()=>requestAnimationFrame(r));}),t);return p.screenshot(o);};
-fs.mkdirSync('дайын',{recursive:true});const base=path.basename(file,'.html'),p0=await open(),{dur,fps}=await p0.evaluate(()=>({dur:MULT.dur,fps:MULT.fps||30}));
+const shot=async(p,t,o)=>{await p.evaluate(async t=>{await window.MULT.draw(t);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));},t);return p.screenshot(o);};
+fs.mkdirSync('дайын',{recursive:true});const base=path.basename(file,'.html'),p0=await open(),{dur,fps,pg}=await p0.evaluate(()=>({dur:MULT.dur,fps:MULT.fps||30,pg:MULT.pages||4}));
 if(opt.frame!==undefined){for(const t of opt.frame.split(',').map(Number)){const o=`дайын/${base}_эскиз_${t}.png`;await shot(p0,t,{path:o});console.log(o);}}
-else{const f0=Math.round((+opt.from||0)*fps),f1=Math.round((opt.to?+opt.to:dur)*fps),N=f1-f0,W=Math.max(1,Math.min(4,os.cpus().length-1));
+else{const f0=Math.round((+opt.from||0)*fps),f1=Math.round((opt.to?+opt.to:dur)*fps),N=f1-f0,W=Math.max(1,Math.min(pg,os.cpus().length-1));
  let v=1;while(fs.existsSync(`дайын/${base}_v${v}.mp4`))v++;const out=`дайын/${base}_v${v}.mp4`;
  const arg=['-y','-loglevel','error','-f','image2pipe','-c:v','mjpeg','-framerate',String(fps),'-i','-'];if(opt.audio)arg.push('-i',opt.audio);
  arg.push('-vf','scale=out_color_matrix=bt709:out_range=tv','-c:v','libx264','-crf','16','-preset','medium','-pix_fmt','yuv420p','-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709');
